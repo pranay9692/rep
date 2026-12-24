@@ -149,15 +149,15 @@
           <div id="homePlaylistsCarousel" class="snap-carousel card-carousel"></div>
         </section>
 
-        <!-- Moods with REAL original artist photos -->
+        <!-- Moods with REAL original artist photos — click heading to open ALL 14 moods! -->
         <section class="section">
           <div class="section-head">
-            <h2 class="sec-h">Moods <span class="chev-r">›</span></h2>
+            <button id="moodsAllBtn" class="sec-h-btn">Moods <span class="chev-r">›</span></button>
           </div>
           <div id="homeMoodGrid" class="mood-grid"></div>
         </section>
 
-        <!-- Fresh Sounds Across Languages (unique covers) -->
+        <!-- Fresh Sounds Across Languages (International + Hindi + Punjabi) -->
         <section class="section">
           <div class="section-head">
             <h2 class="sec-h">New Across Languages <span class="chev-r">›</span></h2>
@@ -165,10 +165,10 @@
           <div id="homeLangCarousel" class="snap-carousel card-carousel"></div>
         </section>
 
-        <!-- Recently Played — cleanly at the VERY END of Home -->
+        <!-- Recently Played — cleanly at the VERY END of Home, clickable heading! -->
         <section class="section hidden" id="recentHomeSection">
           <div class="section-head">
-            <h2 class="sec-h">Recently Played <span class="chev-r">›</span></h2>
+            <button id="recentAllBtn" class="sec-h-btn">Recently Played <span class="chev-r">›</span></button>
           </div>
           <div id="recentHomeCarousel" class="snap-carousel card-carousel"></div>
         </section>
@@ -229,6 +229,14 @@
             <h2 class="sec-h">Everyone’s Listening To… <span class="chev-r">›</span></h2>
           </div>
           <div id="everyoneCarousel" class="snap-carousel card-carousel"></div>
+        </section>
+
+        <!-- 8. DJ Mixes -->
+        <section class="section">
+          <div class="section-head">
+            <h2 class="sec-h">DJ Mixes <span class="chev-r">›</span></h2>
+          </div>
+          <div id="djMixesCarousel" class="snap-carousel card-carousel"></div>
         </section>
       </section>
 
@@ -295,6 +303,12 @@
           <h2 class="sec-h" style="margin-bottom:10px;">Albums & Singles</h2>
           <div id="artistAlbumsCarousel" class="snap-carousel card-carousel"></div>
         </section>
+      </section>
+
+      <section id="view-moods" class="tab-panel subview" aria-label="All Moods">
+        <button class="back-btn" data-back>‹ Back</button>
+        <h1 class="page-title" style="margin-bottom:14px;">All Moods</h1>
+        <div id="allMoodsGrid" class="mood-grid"></div>
       </section>
 
       <section id="view-category" class="tab-panel subview" aria-label="Category">

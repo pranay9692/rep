@@ -194,6 +194,21 @@ export async function resolveStream(song) {
   const hit = getCache(key, 25 * 60 * 1000);
   if (hit) return hit;
 
+  // If track came from iTunes (Hollywood/global album), match it on JioSaavn for FULL-LENGTH 320k stream!
+  if (song.isItunesTrack || String(song.id).startsWith('it-')) {
+    const cleanQ = `${song.title} ${String(song.artist || '').split(',')[0]}`.replace(/\([^)]*\)/g, '').trim();
+    const matches = await searchSongs(cleanQ, 5);
+    if (matches.length) {
+      const m = matches[0];
+      const resolved = await resolveStream({ ...m, isItunesTrack: false });
+      if (resolved && resolved.streamUrl) {
+        setCache(key, resolved);
+        return resolved;
+      }
+    }
+    return null;
+  }
+
   await checkProxy();
   if (proxyAvailable) {
     try {
@@ -296,29 +311,109 @@ export async function searchAlbums(query, limit = 14) {
   if (hit) return hit;
 
   await checkProxy();
+  let saavnAlbums = [];
   if (proxyAvailable) {
     try {
       const data = await fetchJson(`/api/albums?q=${encodeURIComponent(query)}&n=${limit}`);
-      const albums = dedupeByArt(data.albums || []);
-      if (albums.length) { setCache(key, albums); return albums; }
+      saavnAlbums = dedupeByArt(data.albums || []);
+    } catch {}
+  } else {
+    try {
+      const data = await fetchJson(`https://saavn.sumit.co/api/search/albums?query=${encodeURIComponent(query)}&limit=${limit}`);
+      saavnAlbums = dedupeByArt(((data.data && data.data.results) || []).map((a) => ({
+        id: String(a.id || ''),
+        title: a.name || '',
+        artist: ((a.artists && a.artists.primary) || []).map((x) => x.name).join(', '),
+        year: String(a.year || ''),
+        language: String(a.language || '').toLowerCase(),
+        art: (a.image && a.image.length) ? upgradeArt(a.image[a.image.length - 1].url) : '',
+        isAlbum: true,
+      })));
     } catch {}
   }
 
+  // Always blend iTunes US global catalog for Hollywood/international albums (Dune, Odyssey, Doomsday, Arcane, etc.)
+  let itunesAlbums = [];
   try {
-    const data = await fetchJson(`https://saavn.sumit.co/api/search/albums?query=${encodeURIComponent(query)}&limit=${limit}`);
-    const albums = dedupeByArt(((data.data && data.data.results) || []).map((a) => ({
-      id: String(a.id || ''),
-      title: a.name || '',
-      artist: ((a.artists && a.artists.primary) || []).map((x) => x.name).join(', '),
-      year: String(a.year || ''),
-      language: String(a.language || '').toLowerCase(),
-      art: (a.image && a.image.length) ? upgradeArt(a.image[a.image.length - 1].url) : '',
+    const it = await fetchJson(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=album&limit=${Math.min(10, limit)}&country=us`, {}, 7000);
+    itunesAlbums = dedupeByArt((it.results || []).map((r) => ({
+      id: `it-${r.collectionId}`,
+      itunesId: String(r.collectionId),
+      title: r.collectionName || '',
+      artist: r.artistName || '',
+      year: String(r.releaseDate || '').slice(0, 4),
+      language: 'english',
+      art: upgradeArt(r.artworkUrl100 || '', '600x600'),
       isAlbum: true,
+      isItunes: true,
     })));
-    setCache(key, albums);
-    return albums;
+  } catch {}
+
+  const merged = dedupeByArt([...saavnAlbums, ...itunesAlbums]).slice(0, limit);
+  setCache(key, merged);
+  return merged;
+}
+
+export async function searchItunesAlbumOnly(query, limit = 3) {
+  const key = `italb:${query.toLowerCase()}:${limit}`;
+  const hit = getCache(key, 30 * 60 * 1000);
+  if (hit) return hit;
+  try {
+    const it = await fetchJson(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=album&limit=${limit}&country=us`, {}, 7000);
+    const list = dedupeByArt((it.results || []).map((r) => ({
+      id: `it-${r.collectionId}`,
+      itunesId: String(r.collectionId),
+      title: r.collectionName || '',
+      artist: r.artistName || '',
+      year: String(r.releaseDate || '').slice(0, 4),
+      language: 'english',
+      art: upgradeArt(r.artworkUrl100 || '', '600x600'),
+      isAlbum: true,
+      isItunes: true,
+    })));
+    setCache(key, list);
+    return list;
   } catch {
     return [];
+  }
+}
+
+export async function fetchItunesAlbumTracks(collectionId, fallbackArt = '') {
+  const key = `ittracks:${collectionId}`;
+  const hit = getCache(key, 30 * 60 * 1000);
+  if (hit) return hit;
+  try {
+    const data = await fetchJson(`https://itunes.apple.com/lookup?id=${encodeURIComponent(collectionId)}&entity=song&limit=40`, {}, 8000);
+    const rows = (data.results || []).filter((r) => r.wrapperType === 'track');
+    const col = (data.results || []).find((r) => r.wrapperType === 'collection');
+    const art = upgradeArt((col && col.artworkUrl100) || fallbackArt, '600x600');
+    const songs = rows.map((r) => ({
+      id: `it-t-${r.trackId}`,
+      title: r.trackName || 'Untitled',
+      artist: r.artistName || '',
+      album: r.collectionName || (col && col.collectionName) || '',
+      albumId: `it-${collectionId}`,
+      year: String(r.releaseDate || '').slice(0, 4),
+      language: 'english',
+      duration: Math.round((r.trackTimeMillis || 0) / 1000),
+      art: upgradeArt(r.artworkUrl100 || art, '500x500'),
+      isItunesTrack: true,
+      isFull: true,
+    }));
+    const out = {
+      album: {
+        id: `it-${collectionId}`,
+        title: (col && col.collectionName) || 'Album',
+        artist: (col && col.artistName) || '',
+        year: String((col && col.releaseDate) || '').slice(0, 4),
+        art,
+      },
+      songs: dedupeSongs(songs),
+    };
+    setCache(key, out);
+    return out;
+  } catch {
+    return null;
   }
 }
 

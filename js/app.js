@@ -1,9 +1,11 @@
 // Rezo — Clean Apple Music UI + Full 320k Audio + Real Photos + Auto Mix + Weekly Taste + Smooth Lyrics + Fixed Poster
 import {
-  PLAYLIST_FEEDS,
+  EDITORIAL_PLAYLISTS,
   MOVIE_ALBUM_QUERIES,
+  DJ_MIX_QUERIES,
   TOP_2026_QUERIES,
   EVERYONE_LISTENING_QUERIES,
+  NEW_ACROSS_LANG_QUERIES,
   DAILY_CHARTS,
   MOODS,
   SEARCH_CATEGORIES,
@@ -19,8 +21,9 @@ import {
   fetchArtistByName,
   fetchArtistDetail,
   searchAlbums,
+  searchItunesAlbumOnly,
+  fetchItunesAlbumTracks,
   fetchAlbumDetail,
-  searchPlaylists,
   fetchPlaylistDetail,
   fetchAutoMixTracks,
   fetchLyrics,
@@ -366,6 +369,17 @@ function updateMediaSession(track) {
     navigator.mediaSession.setActionHandler('pause', () => { if (state.isPlaying) togglePlay(); });
     navigator.mediaSession.setActionHandler('previoustrack', prevTrack);
     navigator.mediaSession.setActionHandler('nexttrack', nextTrack);
+    navigator.mediaSession.setActionHandler('seekto', (d) => { if (d.seekTime != null && audio.src) audio.currentTime = d.seekTime; });
+  } catch {}
+}
+
+function syncMediaPosition() {
+  if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
+  try {
+    const dur = audio.duration || state.currentTrack?.duration || 0;
+    if (dur > 0 && Number.isFinite(audio.currentTime)) {
+      navigator.mediaSession.setPositionState({ duration: dur, playbackRate: audio.playbackRate || 1, position: Math.min(dur, audio.currentTime) });
+    }
   } catch {}
 }
 
@@ -415,6 +429,7 @@ audio.addEventListener('timeupdate', () => {
   $('npCurrentTime').textContent = fmtTime(cur);
   $('npRemaining').textContent = `-${fmtTime(Math.max(0, dur - cur))}`;
   lyricsEngine.update(cur);
+  syncMediaPosition();
 });
 audio.addEventListener('ended', () => {
   if (state.repeat) { audio.currentTime = 0; audio.play().catch(() => {}); }
@@ -645,6 +660,12 @@ function switchTab(tabId, push = true) {
 document.querySelectorAll('.nav-btn, .sb-item').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 document.querySelectorAll('[data-jump-tab]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.jumpTab)));
 document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => switchTab(state.tabHistory.pop() || 'home', false)));
+$('moodsAllBtn')?.addEventListener('click', () => {
+  state.tabHistory.push(state.activeTab);
+  switchTab('view-moods', false);
+  fillMoodGridInto('allMoodsGrid', MOODS);
+});
+$('recentAllBtn')?.addEventListener('click', () => openPlaylistView('Recently Played', state.recent));
 
 // ==================== 7-DAY WEEKLY TASTE OBSERVATION ENGINE ====================
 async function renderWeeklyDiscovery() {
@@ -701,43 +722,62 @@ async function fetchOnePerQuery(queries, seenKeys, seenArts) {
   return picks;
 }
 
-async function loadMultiLangPlaylists() {
-  const batches = await Promise.all(PLAYLIST_FEEDS.map((f) => searchPlaylists(f.q, 6)));
-  const seenArts = new Set();
-  const list = [];
-  for (let i = 0; i < PLAYLIST_FEEDS.length; i++) {
-    const feed = PLAYLIST_FEEDS[i];
-    const pl = (batches[i] || []).find((p) => {
-      if (!p.art) return false;
-      const ak = p.art.replace(/_\d+x\d+/, '');
-      if (seenArts.has(ak)) return false;
-      if (feed.exclude && feed.exclude.test(p.title)) return false;
-      if (feed.lang === 'Latin' && !/latin|reggaeton|spanish|urbano|bad bunny|feid/i.test(`${p.title} ${p.language || ''}`)) return false;
-      return true;
-    });
-    if (pl) {
-      seenArts.add(pl.art.replace(/_\d+x\d+/, ''));
-      list.push({ ...pl, artist: feed.lang });
-    } else if (feed.fallbackSongQuery) {
-      const fbSongs = dedupeSongs(await searchSongs(feed.fallbackSongQuery, 8));
-      if (fbSongs.length && fbSongs[0].art) {
-        seenArts.add(fbSongs[0].art.replace(/_\d+x\d+/, ''));
-        list.push({
-          id: `virt-${feed.lang.toLowerCase()}`,
-          title: `${feed.lang} Hits`,
-          artist: feed.lang,
-          art: fbSongs[0].art,
-          isVirtualMix: true,
-          tracks: fbSongs,
-        });
-      }
+async function loadEditorialPlaylists(containerId) {
+  const wrap = $(containerId);
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  const items = EDITORIAL_PLAYLISTS.map((pl) => {
+    const el = document.createElement('div');
+    el.className = 'editorial-card';
+    el.innerHTML = `
+      <div class="editorial-cover" style="background:${pl.bg}">
+        <img class="ed-photo hidden" alt="${esc(pl.leadArtist)}" loading="lazy" />
+        <div class="ed-scrim"></div>
+        <div class="ed-top"><span>${esc(pl.label)}</span><span class="ed-brand">Rezo</span></div>
+        <div class="ed-title">${esc(pl.title)}</div>
+      </div>
+      <div class="card-title">${esc(pl.title)}</div>
+      <div class="card-sub">${esc(pl.sub)}</div>`;
+    el.addEventListener('click', () => openEditorialPlaylist(pl));
+    wrap.appendChild(el);
+    return { el, pl };
+  });
+  await Promise.all(items.map(async ({ el, pl }) => {
+    const url = await getArtistPhoto(pl.leadArtist);
+    if (url) {
+      const im = el.querySelector('.ed-photo');
+      im.src = url;
+      im.classList.remove('hidden');
     }
-  }
-  return list;
+  }));
+}
+
+async function openEditorialPlaylist(pl) {
+  state.tabHistory.push(state.activeTab); switchTab('view-playlist', false);
+  $('plDeleteBtn').classList.add('hidden'); $('plSaveAlbumBtn').classList.add('hidden');
+  const photo = await getArtistPhoto(pl.leadArtist);
+  $('plHeader').innerHTML = `
+    <div class="pl-cover" style="background:${pl.bg};position:relative">
+      ${photo ? `<img src="${photo}" alt="" style="mix-blend-mode:luminosity;opacity:0.85" />` : ''}
+      <span style="position:absolute;inset:auto 8px 8px 8px;font-family:var(--font-display);font-weight:800;font-size:15px;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,0.6)">${esc(pl.label)}</span>
+    </div>
+    <div><h1 class="page-title" style="font-size:24px">${esc(pl.title)}</h1><p style="font-size:13.5px;color:var(--text-dim);margin-top:4px">${esc(pl.sub)} • Updated Playlist</p></div>`;
+  $('plSongsList').innerHTML = '<p style="color:var(--text-dim);padding:12px;">Loading tracks…</p>';
+  const batches = await Promise.all(pl.q.map((q) => searchSongs(q, 5)));
+  const mixed = [];
+  const maxL = Math.max(...batches.map((b) => b.length), 0);
+  for (let i = 0; i < maxL; i++) for (const b of batches) if (b[i]) mixed.push(b[i]);
+  const songs = dedupeSongs(mixed).slice(0, 20);
+  const list = $('plSongsList'); list.innerHTML = '';
+  songs.forEach((s) => list.appendChild(createTrackRow(s, songs, true)));
+  $('plPlayBtn').onclick = () => songs.length && playTrack(songs[0], songs, false);
+  $('plShuffleBtn').onclick = () => { if (songs.length) { state.shuffle = true; playTrack(songs[Math.floor(Math.random() * songs.length)], songs, false); } };
 }
 
 async function loadMovieAlbums(seenArts) {
-  const batches = await Promise.all(MOVIE_ALBUM_QUERIES.map((q) => searchAlbums(q, 3)));
+  const batches = await Promise.all(MOVIE_ALBUM_QUERIES.map((m) => (
+    m.source === 'itunes' ? searchItunesAlbumOnly(m.q, 2) : searchAlbums(m.q, 2)
+  )));
   const picks = [];
   for (const b of batches) {
     const clean = dedupeByArt(b, seenArts);
@@ -750,27 +790,28 @@ async function loadFeeds() {
   const seenKeys = new Set();
   const seenArts = new Set();
 
-  const [topPicks, everyone, multiPlaylists, uniqueMovies, langBatch] = await Promise.all([
+  // Render Apple-style editorial playlists immediately (zero JioSaavn logos!)
+  loadEditorialPlaylists('homePlaylistsCarousel');
+  loadEditorialPlaylists('newPlaylistsCarousel');
+
+  const [topPicks, everyone, uniqueMovies, langBatch, djMixes] = await Promise.all([
     fetchOnePerQuery(TOP_2026_QUERIES, seenKeys, seenArts),
     fetchOnePerQuery(EVERYONE_LISTENING_QUERIES, seenKeys, seenArts),
-    loadMultiLangPlaylists(),
     loadMovieAlbums(seenArts),
-    fetchOnePerQuery(['Arjan Dhillon', 'Sai Abhyankkar', 'Thaman S', 'Jennie K-Pop', 'Rauw Alejandro', 'Anuv Jain', 'Peggy Gou', 'YOASOBI'], seenKeys, seenArts),
+    fetchOnePerQuery(NEW_ACROSS_LANG_QUERIES, seenKeys, seenArts),
+    fetchOnePerQuery(DJ_MIX_QUERIES, seenKeys, seenArts),
   ]);
-
-  const openPlOrMix = (pl) => pl.isVirtualMix ? openPlaylistView(pl.title, pl.tracks) : openRemotePlaylistView(pl);
 
   // HOME PAGE (clean White Apple Music layout!)
   fillCarousel('homeTopCarousel', topPicks.slice(0, 10));
-  fillCarousel('homePlaylistsCarousel', multiPlaylists, openPlOrMix);
   fillCarousel('homeLangCarousel', langBatch);
   renderRecentHome();
   renderWeeklyDiscovery();
 
-  // NEW PAGE — 1. Hero Spotlight (text ABOVE big rounded card, cover inset bottom-right!)
+  // NEW PAGE — 1. Hero Spotlight (Hollywood + Hindi blockbuster albums!)
   const heroWrap = $('newHeroCarousel'); heroWrap.innerHTML = '';
   const heroItems = [...uniqueMovies.slice(0, 4), ...topPicks.slice(0, 2)].slice(0, 5);
-  const kickers = ['NEW SOUNDTRACK', 'FEATURED ALBUM', 'NEW THIS WEEK', 'TOP RELEASE'];
+  const kickers = ['FEATURED SOUNDTRACK', 'NEW ALBUM', 'HOLLYWOOD OST', 'NEW THIS WEEK'];
   heroItems.forEach((item, i) => {
     const el = document.createElement('div');
     el.className = 'apple-hero';
@@ -810,23 +851,26 @@ async function loadFeeds() {
     dcWrap.appendChild(c);
   });
 
-  // 4. New Movie Albums, 5. Recent Releases, 6. Updated Playlists, 7. Everyone's Listening To...
+  // 4. New Movie Albums (Hollywood + Hindi!), 5. Recent Releases, 6. Everyone's Listening To, 7. DJ Mixes
   fillCarousel('movieAlbumsCarousel', uniqueMovies, (alb) => openAlbumView(alb));
   fillCarousel('newReleasesCarousel', langBatch);
-  fillCarousel('newPlaylistsCarousel', multiPlaylists, openPlOrMix);
   fillCarousel('everyoneCarousel', everyone);
+  fillCarousel('djMixesCarousel', djMixes);
 }
 
 function renderRecentHome() {
   const sec = $('recentHomeSection');
   if (!state.recent.length) { sec.classList.add('hidden'); return; }
   sec.classList.remove('hidden');
-  fillCarousel('recentHomeCarousel', state.recent.slice(0, 12));
+  // Clicking any Recently Played card plays it immediately (with Auto Mix!)
+  fillCarousel('recentHomeCarousel', state.recent.slice(0, 12), (tr) => playTrack(tr, [tr], true));
 }
 
-async function renderMoodGrid() {
-  const grid = $('homeMoodGrid'); grid.innerHTML = '';
-  const items = MOODS.map((m) => {
+async function fillMoodGridInto(containerId, list) {
+  const grid = $(containerId);
+  if (!grid) return;
+  grid.innerHTML = '';
+  const items = list.map((m) => {
     const btn = document.createElement('button');
     btn.className = 'mood-card';
     btn.style.background = m.tint;
@@ -839,6 +883,10 @@ async function renderMoodGrid() {
     const url = await getArtistPhoto(m.leadArtist);
     if (url) { const im = btn.querySelector('.mood-photo'); im.src = url; im.classList.remove('hidden'); }
   }));
+}
+
+async function renderMoodGrid() {
+  await fillMoodGridInto('homeMoodGrid', MOODS.slice(0, 6));
 }
 
 async function renderSearchCategories() {
@@ -888,7 +936,9 @@ async function openAlbumView(album) {
   $('plDeleteBtn').classList.add('hidden'); $('plSaveAlbumBtn').classList.remove('hidden');
   $('plHeader').innerHTML = `<div class="pl-cover"><img src="${album.art || monogramArt(album.title)}" alt="" /></div><div><h1 class="page-title" style="font-size:24px">${esc(album.title)}</h1><p style="font-size:13.5px;color:var(--text-dim);margin-top:4px">${esc(album.artist || '')}${album.year ? ' • ' + esc(album.year) : ''}</p></div>`;
   $('plSongsList').innerHTML = '<p style="color:var(--text-dim);padding:12px;">Loading tracks…</p>';
-  const d = await fetchAlbumDetail(album.id);
+  const d = (album.isItunes || String(album.id).startsWith('it-'))
+    ? await fetchItunesAlbumTracks(album.itunesId || String(album.id).replace(/^it-/, ''), album.art)
+    : await fetchAlbumDetail(album.id);
   const songs = dedupeSongs(d?.songs || await searchSongs(`${album.title} ${album.artist || ''}`, 12));
   const sb = $('plSaveAlbumBtn'); sb.textContent = isAlbumSaved(album.id) ? 'Saved' : 'Save Album';
   sb.onclick = () => {
@@ -921,8 +971,35 @@ async function openCategory(cat) {
   $('catHeroCard').style.background = cat.tint || '#18181b';
   $('catHeroCard').innerHTML = `${photo ? `<img src="${photo}" alt="" />` : ''}<h1>${esc(cat.name)}</h1>`;
   const list = $('catSongsList'); list.innerHTML = '<p style="color:var(--text-dim);padding:12px;">Loading…</p>';
-  const songs = dedupeSongs(await searchSongs(cat.q, 24));
-  list.innerHTML = ''; songs.forEach((s) => list.appendChild(createTrackRow(s, songs, true)));
+
+  let songs = [];
+  if (cat.isMovieCat) {
+    const albs = await searchAlbums(cat.q, 10);
+    songs = dedupeSongs(await searchSongs(cat.q, 18));
+    list.innerHTML = '';
+    if (albs.length) {
+      const strip = document.createElement('div');
+      strip.className = 'snap-carousel card-carousel';
+      strip.style.marginBottom = '18px';
+      albs.forEach((a) => strip.appendChild(createMediaCard(a, [], (alb) => openAlbumView(alb))));
+      list.appendChild(strip);
+    }
+    songs.forEach((s) => list.appendChild(createTrackRow(s, songs, true)));
+  } else if (cat.artists && cat.artists.length) {
+    // Authentic genre (e.g. Afrobeats): strictly fetch tracks by real genre artists only!
+    const batches = await Promise.all(cat.artists.map((a) => searchSongs(a, 5)));
+    const mixed = [];
+    const maxL = Math.max(...batches.map((b) => b.length), 0);
+    for (let i = 0; i < maxL; i++) for (const b of batches) if (b[i]) mixed.push(b[i]);
+    songs = dedupeSongs(mixed).slice(0, 24);
+    list.innerHTML = '';
+    songs.forEach((s) => list.appendChild(createTrackRow(s, songs, true)));
+  } else {
+    songs = dedupeSongs(await searchSongs(cat.q, 24));
+    list.innerHTML = '';
+    songs.forEach((s) => list.appendChild(createTrackRow(s, songs, true)));
+  }
+  if (!songs.length && !list.children.length) list.innerHTML = '<div class="empty-state"><h3>No tracks found</h3></div>';
   $('catPlayBtn').onclick = () => songs.length && playTrack(songs[0], songs, false);
   $('catShuffleBtn').onclick = () => { if (songs.length) { state.shuffle = true; playTrack(songs[Math.floor(Math.random() * songs.length)], songs, false); } };
 }
