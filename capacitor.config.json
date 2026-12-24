@@ -1,0 +1,14 @@
+{
+  "appId": "com.rezo.musicstudio",
+  "appName": "Rezo",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#000000"
+  }
+}

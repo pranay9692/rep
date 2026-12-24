@@ -1,0 +1,50 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Prepare web bundle in www/
+        run: |
+          rm -rf www
+          mkdir -p www
+          cp index.html styles.css manifest.json sw.js www/
+          cp -r js icons www/
+
+      - name: Install Capacitor & build Android project
+        run: |
+          npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap add android || true
+          npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload Rezo APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rezo-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

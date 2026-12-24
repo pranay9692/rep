@@ -1,0 +1,10 @@
+{
+  "name": "rezo-studio",
+  "version": "3.0.0",
+  "type": "module",
+  "description": "Rezo — Full-length music app (OLED Black/White/System, Real Artist Moods, Deduplicated Charts, Updated Playlists, Glowing Lyrics + English Translation, Motion Posters, Swipe Gestures & GitHub APK ready).",
+  "scripts": {
+    "start": "node server.mjs",
+    "prepare:www": "node -e \"const fs=require('fs');fs.rmSync('www',{recursive:true,force:true});fs.mkdirSync('www',{recursive:true});['index.html','styles.css','manifest.json','sw.js'].forEach(f=>fs.copyFileSync(f,'www/'+f));fs.cpSync('js','www/js',{recursive:true});fs.cpSync('icons','www/icons',{recursive:true});console.log('www/ ready');\""
+  }
+}
