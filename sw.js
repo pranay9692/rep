@@ -1,4 +1,4 @@
-const CACHE = 'rezo-studio-v3';
+const CACHE = 'rezo-studio-v5';
 const SHELL = ['./', './index.html', './styles.css', './manifest.json', './js/data.js', './js/api.js', './js/poster.js', './js/lyrics.js', './js/app.js'];
 
 self.addEventListener('install', (e) => {

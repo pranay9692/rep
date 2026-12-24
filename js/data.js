@@ -1,146 +1,98 @@
-// Rezo Studio — Curated Modern Catalog (Recent Artists, Real Mood Artist Photos, Languages, Genres)
+// Rezo Studio — Curated Catalog (NO Country Switcher, Multi-Language Playlists, Exact Apple Search Tiles)
 
-export const COUNTRIES = [
-  { code: 'in', name: 'India', flag: '🇮🇳', defaultLang: 'hindi', query: 'trending hindi songs 2026', albumQuery: 'new bollywood movie album 2025 2026', playlistQuery: 'trending india 2026' },
-  { code: 'us', name: 'United States', flag: '🇺🇸', defaultLang: 'english', query: 'new pop hits 2025 2026', albumQuery: 'new pop album 2025 2026', playlistQuery: 'top pop hits 2026' },
-  { code: 'gb', name: 'United Kingdom', flag: '🇬🇧', defaultLang: 'english', query: 'uk pop chart hits 2025 2026', albumQuery: 'uk new albums 2025 2026', playlistQuery: 'uk hits 2026' },
-  { code: 'kr', name: 'South Korea', flag: '🇰🇷', defaultLang: 'korean', query: 'new kpop hits 2025 2026', albumQuery: 'kpop album 2025 2026', playlistQuery: 'kpop trending 2026' },
-  { code: 'jp', name: 'Japan', flag: '🇯🇵', defaultLang: 'japanese', query: 'jpop hits 2025 2026 vaundy fujii kaze', albumQuery: 'jpop album 2025', playlistQuery: 'jpop hits' },
-  { code: 'es', name: 'Spain & Latin', flag: '🇪🇸', defaultLang: 'spanish', query: 'latin hits 2025 2026 bad bunny feid', albumQuery: 'latin album 2025', playlistQuery: 'latin hits 2026' },
-  { code: 'br', name: 'Brazil', flag: '🇧🇷', defaultLang: 'portuguese', query: 'brazilian funk pop 2025', albumQuery: 'brazil hits 2025', playlistQuery: 'brazil funk' },
-  { code: 'ng', name: 'Nigeria', flag: '🇳🇬', defaultLang: 'english', query: 'afrobeats hits 2025 2026 asake burna', albumQuery: 'afrobeats album 2025', playlistQuery: 'afrobeats 2026' },
-  { code: 'fr', name: 'France', flag: '🇫🇷', defaultLang: 'french', query: 'french pop hits 2025', albumQuery: 'french album 2025', playlistQuery: 'french hits' },
-  { code: 'ca', name: 'Canada', flag: '🇨🇦', defaultLang: 'english', query: 'tate mcrae the weeknd new songs 2025', albumQuery: 'the weeknd hurry up tomorrow', playlistQuery: 'canadian pop 2026' },
-  { code: 'de', name: 'Germany', flag: '🇩🇪', defaultLang: 'english', query: 'electronic dance pop 2025 2026', albumQuery: 'dance pop 2025', playlistQuery: 'club hits 2026' },
-  { code: 'au', name: 'Australia', flag: '🇦🇺', defaultLang: 'english', query: 'dom dolla tame impala indie 2025', albumQuery: 'indie pop 2025', playlistQuery: 'indie pop 2026' },
+// Multi-language Updated Playlists queries (one distinct editorial playlist per language!)
+export const PLAYLIST_FEEDS = [
+  { lang: 'Hindi', q: 'Chartbusters 2026 Hindi', exclude: /punjabi|tamil|telugu|k-?pop/i },
+  { lang: 'Punjabi', q: 'Punjabi Hit Songs', exclude: /hindi|tamil|telugu|k-?pop/i },
+  { lang: 'English', q: 'Pop Music Today', exclude: /k-?pop|hindi|punjabi|tamil|telugu|bhojpuri/i },
+  { lang: 'Tamil', q: 'Tamil Latest Hits', exclude: /hindi|punjabi|telugu|k-?pop/i },
+  { lang: 'Telugu', q: 'Telugu Latest Hits', exclude: /hindi|punjabi|tamil|k-?pop/i },
+  { lang: 'K-Pop', q: 'Best Of K-Pop', exclude: /hindi|punjabi|tamil|telugu/i },
+  { lang: 'Latin', q: 'Latin Hits', fallbackSongQuery: 'bad bunny feid rauw alejandro', exclude: /hindi|punjabi|tamil|telugu|k-?pop/i },
+  { lang: 'Indie', q: 'Indian Indie Hits', exclude: /punjabi|tamil|telugu|k-?pop/i },
 ];
 
-export const LANGUAGES = [
-  { id: 'all', label: 'For You', q: 'trending songs 2026' },
-  { id: 'hindi', label: 'Hindi', q: 'new hindi songs 2025 2026' },
-  { id: 'punjabi', label: 'Punjabi', q: 'latest punjabi songs 2025 2026 karan aujla talwiinder' },
-  { id: 'english', label: 'English', q: 'new pop hits 2025 2026 sabrina chappell' },
-  { id: 'tamil', label: 'Tamil', q: 'new tamil hits 2025 2026 sai abhyankkar anirudh' },
-  { id: 'telugu', label: 'Telugu', q: 'new telugu hits 2025 2026' },
-  { id: 'korean', label: 'K-Pop', q: 'new kpop 2025 2026 rose jennie stray kids' },
-  { id: 'japanese', label: 'J-Pop', q: 'jpop 2025 fujii kaze vaundy ado' },
-  { id: 'spanish', label: 'Spanish', q: 'bad bunny feid rauw alejandro 2025' },
-  { id: 'malayalam', label: 'Malayalam', q: 'new malayalam hits 2025 sushin shyam' },
-  { id: 'bengali', label: 'Bengali', q: 'new bengali songs 2025' },
+export const MOVIE_ALBUM_QUERIES = [
+  'KING Hindi',
+  'Dhurandhar',
+  'Saiyaara',
+  'Pushpa 2',
+  'Devara',
+  'Animal Hindi',
+  'Chhaava',
+  'Stree 2',
+  'Coolie Tamil',
+  'Jailer Tamil',
 ];
 
-// Each Mood uses the REAL original photograph of its signature artist (NO AI images, NO plain solid-color cards!)
+// Diverse queries for "Top 20 Songs of 2026" & "Everyone's Listening To" so EVERY card has a UNIQUE album cover!
+export const TOP_2026_QUERIES = [
+  'Arijit Singh 2026',
+  'Karan Aujla',
+  'Sabrina Carpenter',
+  'Diljit Dosanjh',
+  'Anirudh Ravichander',
+  'The Weeknd',
+  'Vishal Mishra',
+  'Bad Bunny',
+  'Talwiinder',
+  'Tate McRae',
+  'Seedhe Maut',
+  'Shreya Ghoshal',
+];
+
+export const EVERYONE_LISTENING_QUERIES = [
+  'Fred again..',
+  'Laufey',
+  'Sushin Shyam',
+  'Gracie Abrams',
+  'Hanumankind',
+  'Fujii Kaze',
+  'Tyla',
+  'Aditya Rikhari',
+  'Kendrick Lamar',
+  'Chappell Roan',
+];
+
+export const DAILY_CHARTS = [
+  { id: 'chart-global', title: 'Global', sub: 'Top 100', q: 'global top pop hits', bg: 'linear-gradient(135deg,#ff3b5c,#ff8fa3)' },
+  { id: 'chart-india', title: 'India', sub: 'Top 100', q: 'hindi bollywood chartbusters', bg: 'linear-gradient(135deg,#ff9f1c,#2ec4b6)' },
+  { id: 'chart-punjabi', title: 'Punjabi', sub: 'Top 50', q: 'punjabi viral hits karan aujla', bg: 'linear-gradient(135deg,#8b5cf6,#ec4899)' },
+  { id: 'chart-tamil', title: 'Tamil', sub: 'Top 50', q: 'tamil viral hits anirudh', bg: 'linear-gradient(135deg,#0ea5e9,#1d4ed8)' },
+  { id: 'chart-telugu', title: 'Telugu', sub: 'Top 50', q: 'telugu viral hits thaman', bg: 'linear-gradient(135deg,#10b981,#0f766e)' },
+  { id: 'chart-latin', title: 'Latin', sub: 'Top 50', q: 'latin urban bad bunny feid', bg: 'linear-gradient(135deg,#ef4444,#b45309)' },
+];
+
+// Moods with REAL original artist photos
 export const MOODS = [
-  { id: 'chill', name: 'Chill', sub: 'Soft acoustic & warm grooves', q: 'anuv jain aditya rikhari chill songs', leadArtist: 'Aditya Rikhari' },
-  { id: 'latenight', name: 'Late Night', sub: 'After-hours neon & midnight synth', q: 'the weeknd talwiinder late night drive', leadArtist: 'The Weeknd' },
-  { id: 'romantic', name: 'Romantic', sub: 'Modern love songs & slow dances', q: 'vishal mishra faheem abdullah romantic 2025', leadArtist: 'Vishal Mishra' },
-  { id: 'workout', name: 'Workout', sub: 'Heavy bass & gym adrenaline', q: 'hanumankind travis scott karan aujla workout', leadArtist: 'Hanumankind' },
-  { id: 'heartbreak', name: 'Heartbreak', sub: 'Raw vocals & deep lyrics', q: 'gracie abrams b praak sad songs', leadArtist: 'Gracie Abrams' },
-  { id: 'party', name: 'Party', sub: 'Loud anthems & dance floors', q: 'charli xcx diljit dosanjh party hits', leadArtist: 'Charli xcx' },
-  { id: 'focus', name: 'Focus', sub: 'Clean beats & deep flow', q: 'fred again lofi instrumental study', leadArtist: 'Fred again..' },
-  { id: 'feelgood', name: 'Feel Good', sub: 'Bright pop & instant energy', q: 'sabrina carpenter benson boone feel good', leadArtist: 'Sabrina Carpenter' },
+  { id: 'chill', name: 'Chill', leadArtist: 'Anuv Jain', q: 'anuv jain aditya rikhari chill', tint: '#0e7490' },
+  { id: 'latenight', name: 'Late Night', leadArtist: 'The Weeknd', q: 'the weeknd talwiinder late night', tint: '#312e81' },
+  { id: 'romantic', name: 'Romantic', leadArtist: 'Arijit Singh', q: 'arijit singh vishal mishra romantic', tint: '#be123c' },
+  { id: 'workout', name: 'Workout', leadArtist: 'Karan Aujla', q: 'karan aujla hanumankind workout', tint: '#c2410c' },
+  { id: 'heartbreak', name: 'Heartbreak', leadArtist: 'Vishal Mishra', q: 'vishal mishra b praak sad songs', tint: '#334155' },
+  { id: 'party', name: 'Party', leadArtist: 'Diljit Dosanjh', q: 'diljit dosanjh bad bunny party', tint: '#a21caf' },
 ];
 
-// Categories with REAL signature artist photos instead of flat CSS gradients
-export const CATEGORIES = [
-  { id: 'pop', name: 'Pop', group: 'genre', q: 'sabrina carpenter chappell roan tate mcrae pop', leadArtist: 'Chappell Roan' },
-  { id: 'hindi', name: 'Hindi New Wave', group: 'genre', q: 'hindi movie songs 2025 2026', leadArtist: 'Arijit Singh' },
-  { id: 'punjabi', name: 'Punjabi', group: 'genre', q: 'karan aujla talwiinder diljit dosanjh', leadArtist: 'Karan Aujla' },
-  { id: 'dhh', name: 'Desi Hip-Hop', group: 'genre', q: 'seedhe maut krsna hanumankind', leadArtist: 'Seedhe Maut' },
-  { id: 'hiphop', name: 'Hip-Hop / Rap', group: 'genre', q: 'kendrick lamar tyler the creator doechii', leadArtist: 'Kendrick Lamar' },
-  { id: 'rnb', name: 'R&B / Soul', group: 'genre', q: 'sza teddy swims brent faiyaz rnb', leadArtist: 'SZA' },
-  { id: 'kpop', name: 'K-Pop', group: 'genre', q: 'rose jennie aespa newjeans', leadArtist: 'ROSÉ' },
-  { id: 'jpop', name: 'J-Pop & Anime', group: 'genre', q: 'fujii kaze vaundy ado yoasobi', leadArtist: 'Fujii Kaze' },
-  { id: 'tamil', name: 'Tamil Hits', group: 'genre', q: 'sai abhyankkar anirudh ravichander tamil', leadArtist: 'Anirudh Ravichander' },
-  { id: 'telugu', name: 'Telugu Hits', group: 'genre', q: 'thaman s devi sri prasad telugu 2025', leadArtist: 'Thaman S' },
-  { id: 'latin', name: 'Latin & Urbano', group: 'genre', q: 'bad bunny feid rauw alejandro', leadArtist: 'Bad Bunny' },
-  { id: 'afrobeats', name: 'Afrobeats', group: 'genre', q: 'asake rema tyla burna boy', leadArtist: 'Tyla' },
-  { id: 'edm', name: 'Electronic & Club', group: 'genre', q: 'fred again dom dolla peggy gou', leadArtist: 'Peggy Gou' },
-  { id: 'indie', name: 'Indie & Alt', group: 'genre', q: 'aditya rikhari sombr role model indie', leadArtist: 'Anuv Jain' },
-  { id: 'movies', name: 'New Movie Albums', group: 'genre', q: 'new bollywood movie soundtrack 2025 2026', leadArtist: 'Shashwat Sachdev' },
-  { id: 'rock', name: 'Rock & Alt Pop', group: 'genre', q: 'lola young fontaines dc arctic monkeys', leadArtist: 'Lola Young' },
-  // Niche & Underground
-  { id: 'lofi', name: 'Lo-Fi & Soft', group: 'niche', q: 'hindi english lofi chill 2025', leadArtist: 'Talwiinder' },
-  { id: 'phonk', name: 'Phonk & Drift', group: 'niche', q: 'brazilian phonk 2025', leadArtist: 'Tommy Richman' },
-  { id: 'citypop', name: 'Dream & Synth Pop', group: 'niche', q: 'synth pop midnight 2025', leadArtist: 'The Marías' },
-  { id: 'jazz', name: 'Soul & Jazz', group: 'niche', q: 'laufey modern jazz soul', leadArtist: 'Laufey' },
-  // Moods
-  ...MOODS.map((m) => ({ id: `mood-${m.id}`, name: m.name, group: 'mood', q: m.q, leadArtist: m.leadArtist })),
-];
-
-// Curated RECENT / BREAKOUT Hit Artists (NO dated 2016 picks!)
-export const ARTIST_GROUPS = [
-  {
-    id: 'pop',
-    title: 'New & Trending Pop Artists',
-    subtitle: 'Today’s breakout voices & current chart leaders',
-    artists: [
-      'Sabrina Carpenter',
-      'Chappell Roan',
-      'Tate McRae',
-      'Gracie Abrams',
-      'Benson Boone',
-      'Teddy Swims',
-      'Charli xcx',
-      'Lola Young',
-    ],
-  },
-  {
-    id: 'hindi',
-    title: 'New Wave Hindi Artists',
-    subtitle: 'Fresh soundtracks, viral singles & indie stars',
-    artists: [
-      'Vishal Mishra',
-      'Aditya Rikhari',
-      'Anuv Jain',
-      'Faheem Abdullah',
-      'Shashwat Sachdev',
-      'Jasleen Royal',
-      'Sachin-Jigar',
-      'Arijit Singh',
-    ],
-  },
-  {
-    id: 'punjabi',
-    title: 'Punjabi & Desi Wave',
-    subtitle: 'Global hits from Punjab & beyond',
-    artists: [
-      'Karan Aujla',
-      'Talwiinder',
-      'Diljit Dosanjh',
-      'Arjan Dhillon',
-      'Shubh',
-      'AP Dhillon',
-    ],
-  },
-  {
-    id: 'global',
-    title: 'K-Pop, J-Pop & Latin Now',
-    subtitle: 'Leading international releases',
-    artists: [
-      'ROSÉ',
-      'Jennie',
-      'Bad Bunny',
-      'Feid',
-      'Fujii Kaze',
-      'Vaundy',
-      'Tyla',
-    ],
-  },
-  {
-    id: 'hiphop',
-    title: 'Hip-Hop & South Indian Stars',
-    subtitle: 'Newest waves across rap, Tamil & Malayalam',
-    artists: [
-      'Doechii',
-      'Kendrick Lamar',
-      'Tyler, The Creator',
-      'Seedhe Maut',
-      'Hanumankind',
-      'Sai Abhyankkar',
-      'Anirudh Ravichander',
-    ],
-  },
+// Exact Apple Music Search Browse Grid — vibrant color-tinted real artist portraits!
+export const SEARCH_CATEGORIES = [
+  { id: 'bollywood', name: 'Bollywood', leadArtist: 'Arijit Singh', tint: '#9333ea', q: 'bollywood hits arijit singh shreya ghoshal' },
+  { id: 'punjabi', name: 'Punjabi', leadArtist: 'Karan Aujla', tint: '#7c3aed', q: 'punjabi hits karan aujla diljit dosanjh' },
+  { id: 'tamil', name: 'Tamil', leadArtist: 'Anirudh Ravichander', tint: '#6d28d9', q: 'tamil hits anirudh ravichander' },
+  { id: 'telugu', name: 'Telugu', leadArtist: 'Thaman S', tint: '#8b5cf6', q: 'telugu hits thaman s devi sri prasad' },
+  { id: 'pop', name: 'Pop', leadArtist: 'Sabrina Carpenter', tint: '#ec4899', q: 'pop hits sabrina carpenter tate mcrae' },
+  { id: 'charts', name: 'Charts', leadArtist: 'Bruno Mars', tint: '#65a30d', q: 'top chartbusters 2026' },
+  { id: 'sing', name: 'Sing', leadArtist: 'Shreya Ghoshal', tint: '#f43f5e', q: 'synced lyrics popular songs' },
+  { id: 'spatial', name: 'Spatial Audio', leadArtist: 'The Weeknd', tint: '#e11d48', q: 'the weeknd daft punk atmospheric' },
+  { id: 'indian-indie', name: 'Indian Independent', leadArtist: 'Seedhe Maut', tint: '#0d9488', q: 'indian indie anuv jain seedhe maut' },
+  { id: 'hiphop', name: 'Hip-Hop', leadArtist: 'Kendrick Lamar', tint: '#ea580c', q: 'kendrick lamar tyler the creator travis scott' },
+  { id: 'rnb', name: 'R&B', leadArtist: 'SZA', tint: '#4f46e5', q: 'sza frank ocean teddy swims rnb' },
+  { id: 'latin', name: 'Latin', leadArtist: 'Bad Bunny', tint: '#dc2626', q: 'bad bunny feid rauw alejandro karol g' },
+  { id: 'afrobeats', name: 'Afrobeats', leadArtist: 'Tyla', tint: '#059669', q: 'tyla burna boy rema asake afrobeats' },
+  { id: 'jazz', name: 'Jazz', leadArtist: 'Laufey', tint: '#b45309', q: 'laufey modern jazz soul' },
+  { id: 'metal', name: 'Metal & Punk', leadArtist: 'Linkin Park', tint: '#27272a', q: 'linkin park green day rock metal punk' },
+  { id: 'kpop', name: 'K-Pop', leadArtist: 'Jennie', tint: '#c026d3', q: 'jennie bts stray kids kpop hits' },
+  { id: 'jpop', name: 'J-Pop', leadArtist: 'Fujii Kaze', tint: '#db2777', q: 'fujii kaze vaundy yoasobi jpop' },
+  { id: 'electronic', name: 'Electronic', leadArtist: 'Fred again..', tint: '#0284c7', q: 'fred again dom dolla peggy gou' },
 ];
 
 export const EQ_PRESETS = {

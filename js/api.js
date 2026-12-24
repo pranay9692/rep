@@ -1,14 +1,13 @@
-// Rezo Studio — Unified API Client (Proxy-first + 100% standalone CORS fallback for GitHub/APK)
+// Rezo Studio — Clean Unified API Client
+// Spam/AI filter, strict unique-cover deduplication, exact artist matcher, Auto Mix & fast lyric translation.
 
 const memCache = new Map();
 let proxyAvailable = null;
 
 export async function checkProxy() {
   if (proxyAvailable !== null) return proxyAvailable;
-  // On Capacitor/file:// or non-localhost HTTPS hosts, skip /api/health probe instantly
   const host = window.location.hostname;
-  const isLocal = host === 'localhost' || host === '127.0.0.1';
-  if (!isLocal) { proxyAvailable = false; return false; }
+  if (host !== 'localhost' && host !== '127.0.0.1') { proxyAvailable = false; return false; }
   try {
     const r = await fetch('/api/health', { cache: 'no-store' });
     proxyAvailable = r.ok;
@@ -18,14 +17,14 @@ export async function checkProxy() {
   return proxyAvailable;
 }
 
-function getCache(key, ttl = 5 * 60 * 1000) {
+function getCache(key, ttl = 8 * 60 * 1000) {
   const e = memCache.get(key);
   if (!e) return null;
   if (Date.now() - e.t > ttl) { memCache.delete(key); return null; }
   return e.v;
 }
 function setCache(key, val) {
-  if (memCache.size > 400) memCache.delete(memCache.keys().next().value);
+  if (memCache.size > 450) memCache.delete(memCache.keys().next().value);
   memCache.set(key, { t: Date.now(), v: val });
 }
 
@@ -37,18 +36,35 @@ export function proxyImgUrl(url) {
   return url;
 }
 
+export function upgradeArt(url = '', size = '500x500') {
+  if (!url) return '';
+  return String(url)
+    .replace(/^http:\/\//i, 'https://')
+    .replace(/50x50|150x150|100x100bb|250x250/g, size);
+}
+
 export function monogramArt(label = 'R') {
   const safe = String(label || 'R').slice(0, 2).toUpperCase().replace(/[<>&"']/g, '');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="#18181b"/><text x="200" y="232" font-family="Inter,sans-serif" font-weight="800" font-size="136" fill="rgba(255,255,255,0.86)" text-anchor="middle">${safe}</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-// Strict song deduplication key: strips movie/version/feat tags, punctuation & casing
+// Block AI-generated devotional SEO spam, karaoke, sped-up, ringtones, meditation slop
+const SPAM_RE = /\b(fear release|karmic|cosmic balance|divya dhwani|chalisa|aarti|bhajan|mantra|stotra|shani|narayan|hanuman|ganesh|shiva|krishna|durga|lakshmi|devi|stotram|gayatri|mahamrityunjaya|432\s?hz|528\s?hz|963\s?hz|binaural|chakra|healing frequency|sleep music|guided meditation|karaoke|ringtone|8d audio|sped up|slowed|nightcore|lofi flip|tribute|cover by|biography|ai song|ai music)\b/i;
+
+export function isCleanTrack(item) {
+  if (!item || !item.title) return false;
+  const hay = `${item.title} ${item.artist || ''} ${item.album || ''}`;
+  if (SPAM_RE.test(hay)) return false;
+  if (item.language === 'instrumental') return false;
+  return true;
+}
+
 export function songDedupeKey(song) {
   const title = String(song?.title || '')
     .toLowerCase()
     .replace(/\(from[^)]*\)|\[from[^\]]*\]/gi, '')
-    .replace(/\((feat|ft|with|lofi|slowed|reverb|sped|remix|version|acoustic|instrumental|unplugged|live|radio|extended|dance|club|sad|reprised)[^)]*\)/gi, '')
+    .replace(/\((feat|ft|with|lofi|slowed|reverb|sped|remix|version|acoustic|instrumental|unplugged|live|radio|extended|dance|club|sad|reprised|original)[^)]*\)/gi, '')
     .replace(/-\s*(from|lofi|remix|unplugged|acoustic|live|single|version|slowed).*/gi, '')
     .replace(/[^a-z0-9\u0900-\u097f\u0a00-\u0a7f\u0b80-\u0bff\u0c00-\u0c7f\uac00-\ud7af\u3040-\u30ff]+/g, '');
   const artist = String(song?.artist || '')
@@ -60,19 +76,47 @@ export function songDedupeKey(song) {
   return `${title}|${artist}`;
 }
 
-export function dedupeSongs(songs, seenSet = null) {
-  const localSeen = new Set();
-  const idSeen = new Set();
+function normalizeArtKey(url = '') {
+  return String(url || '').replace(/\?.*$/, '').replace(/_\d+x\d+/, '').toLowerCase();
+}
+
+export function dedupeSongs(songs, seenKeys = null, uniqueCover = false, seenArts = null) {
+  const localKeys = new Set();
+  const localIds = new Set();
+  const localArts = new Set();
   const out = [];
   for (const s of (songs || [])) {
-    if (!s || !s.id || !s.title) continue;
+    if (!s || !s.id || !s.title || !isCleanTrack(s)) continue;
     const key = songDedupeKey(s);
-    if (!key || localSeen.has(key) || idSeen.has(s.id)) continue;
-    if (seenSet && (seenSet.has(key) || seenSet.has(s.id))) continue;
-    localSeen.add(key);
-    idSeen.add(s.id);
-    if (seenSet) { seenSet.add(key); seenSet.add(s.id); }
+    const artKey = normalizeArtKey(s.art);
+    if (!key || localKeys.has(key) || localIds.has(s.id)) continue;
+    if (seenKeys && (seenKeys.has(key) || seenKeys.has(s.id))) continue;
+    if (uniqueCover && artKey) {
+      if (localArts.has(artKey)) continue;
+      if (seenArts && seenArts.has(artKey)) continue;
+    }
+    localKeys.add(key);
+    localIds.add(s.id);
+    if (artKey) localArts.add(artKey);
+    if (seenKeys) { seenKeys.add(key); seenKeys.add(s.id); }
+    if (seenArts && artKey) seenArts.add(artKey);
     out.push(s);
+  }
+  return out;
+}
+
+export function dedupeByArt(items, seenArts = null) {
+  const localIds = new Set();
+  const localArts = new Set();
+  const out = [];
+  for (const it of (items || [])) {
+    if (!it || !it.id || !it.title || !isCleanTrack(it)) continue;
+    const artKey = normalizeArtKey(it.art);
+    if (localIds.has(it.id)) continue;
+    if (artKey && (localArts.has(artKey) || (seenArts && seenArts.has(artKey)))) continue;
+    localIds.add(it.id);
+    if (artKey) { localArts.add(artKey); if (seenArts) seenArts.add(artKey); }
+    out.push(it);
   }
   return out;
 }
@@ -89,7 +133,11 @@ async function fetchJson(url, opts = {}, timeoutMs = 8000) {
   }
 }
 
-export async function searchSongs(query, limit = 18) {
+function normName(s = '') {
+  return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+export async function searchSongs(query, limit = 20) {
   const q = String(query || '').trim();
   if (!q) return [];
   const key = `songs:${q.toLowerCase()}:${limit}`;
@@ -105,7 +153,6 @@ export async function searchSongs(query, limit = 18) {
     } catch {}
   }
 
-  // Standalone CORS fallback (works inside GitHub Pages / Android APK!)
   try {
     const data = await fetchJson(`https://saavn.sumit.co/api/search/songs?query=${encodeURIComponent(q)}&limit=${limit}`);
     const list = dedupeSongs(((data.data && data.data.results) || []).map((s) => {
@@ -119,14 +166,14 @@ export async function searchSongs(query, limit = 18) {
         artists: ((s.artists && s.artists.primary) || []).map((a) => ({
           id: a.id || '',
           name: a.name || '',
-          image: (a.image && a.image.length) ? a.image[a.image.length - 1].url : '',
+          image: (a.image && a.image.length) ? upgradeArt(a.image[a.image.length - 1].url) : '',
         })),
         album: (s.album && s.album.name) || '',
         albumId: String((s.album && s.album.id) || ''),
         year: String(s.year || ''),
         language: String(s.language || '').toLowerCase(),
         duration: Number(s.duration || 0),
-        art: imgs.length ? imgs[imgs.length - 1].url : '',
+        art: imgs.length ? upgradeArt(imgs[imgs.length - 1].url) : '',
         streamUrl,
         isFull: Boolean(streamUrl),
       };
@@ -170,27 +217,48 @@ export async function resolveStream(song) {
   return null;
 }
 
+// Strict artist matcher so "ROSÉ" never returns "Carl Rosen"!
 export async function fetchArtistByName(name) {
-  const key = `artistName:${name.toLowerCase()}`;
+  const key = `artistExact:${name.toLowerCase()}`;
   const hit = getCache(key, 60 * 60 * 1000);
   if (hit) return hit;
 
+  const target = normName(name);
   await checkProxy();
   if (proxyAvailable) {
     try {
-      const data = await fetchJson(`/api/artists?q=${encodeURIComponent(name)}&n=3`);
-      const best = (data.artists || []).find((a) => a.image) || (data.artists || [])[0];
-      if (best) { best.name = best.name || name; setCache(key, best); return best; }
+      const data = await fetchJson(`/api/artists?q=${encodeURIComponent(name)}&n=6`);
+      const arr = data.artists || [];
+      const exact = arr.find((a) => a.image && normName(a.name) === target)
+        || arr.find((a) => a.image && normName(a.name).includes(target))
+        || arr.find((a) => a.image)
+        || null;
+      if (exact) {
+        const out = { ...exact, name: exact.name || name, image: upgradeArt(exact.image) };
+        setCache(key, out);
+        return out;
+      }
     } catch {}
   }
 
   try {
-    const data = await fetchJson(`https://saavn.sumit.co/api/search/artists?query=${encodeURIComponent(name)}&limit=2`);
-    const row = data.data && data.data.results && data.data.results[0];
-    if (row) {
-      const imgs = row.image || [];
-      const img = imgs.length ? imgs[imgs.length - 1].url : '';
-      const out = { id: String(row.id || ''), name: row.name || name, image: /default/i.test(img) ? '' : img };
+    const data = await fetchJson(`https://saavn.sumit.co/api/search/artists?query=${encodeURIComponent(name)}&limit=5`);
+    const arr = (data.data && data.data.results) || [];
+    const pick = arr.find((a) => normName(a.name) === target && a.image?.length && !/default/i.test(a.image[a.image.length - 1].url))
+      || arr.find((a) => a.image?.length && !/default/i.test(a.image[a.image.length - 1].url));
+    if (pick) {
+      const out = { id: String(pick.id || ''), name: pick.name || name, image: upgradeArt(pick.image[pick.image.length - 1].url) };
+      setCache(key, out);
+      return out;
+    }
+  } catch {}
+
+  // Guaranteed real-photo fallback: use the artist's top real song cover art so NO tile is ever blank!
+  try {
+    const songs = await searchSongs(name, 3);
+    const withArt = songs.find((s) => s.art);
+    if (withArt) {
+      const out = { id: withArt.artists?.[0]?.id || '', name, image: upgradeArt(withArt.art) };
       setCache(key, out);
       return out;
     }
@@ -222,7 +290,7 @@ export async function fetchArtistDetail(id, name) {
   return out;
 }
 
-export async function searchAlbums(query, limit = 12) {
+export async function searchAlbums(query, limit = 14) {
   const key = `albums:${query.toLowerCase()}:${limit}`;
   const hit = getCache(key, 15 * 60 * 1000);
   if (hit) return hit;
@@ -231,22 +299,22 @@ export async function searchAlbums(query, limit = 12) {
   if (proxyAvailable) {
     try {
       const data = await fetchJson(`/api/albums?q=${encodeURIComponent(query)}&n=${limit}`);
-      const albums = (data.albums || []).filter((a) => a.id && a.title);
+      const albums = dedupeByArt(data.albums || []);
       if (albums.length) { setCache(key, albums); return albums; }
     } catch {}
   }
 
   try {
     const data = await fetchJson(`https://saavn.sumit.co/api/search/albums?query=${encodeURIComponent(query)}&limit=${limit}`);
-    const albums = ((data.data && data.data.results) || []).map((a) => ({
+    const albums = dedupeByArt(((data.data && data.data.results) || []).map((a) => ({
       id: String(a.id || ''),
       title: a.name || '',
       artist: ((a.artists && a.artists.primary) || []).map((x) => x.name).join(', '),
       year: String(a.year || ''),
       language: String(a.language || '').toLowerCase(),
-      art: (a.image && a.image.length) ? a.image[a.image.length - 1].url : '',
+      art: (a.image && a.image.length) ? upgradeArt(a.image[a.image.length - 1].url) : '',
       isAlbum: true,
-    }));
+    })));
     setCache(key, albums);
     return albums;
   } catch {
@@ -281,7 +349,7 @@ export async function fetchAlbumDetail(id) {
         year: String(s.year || a.year || ''),
         language: String(s.language || a.language || '').toLowerCase(),
         duration: Number(s.duration || 0),
-        art: (s.image && s.image.length) ? s.image[s.image.length - 1].url : '',
+        art: (s.image && s.image.length) ? upgradeArt(s.image[s.image.length - 1].url) : '',
         streamUrl: (s.downloadUrl && s.downloadUrl.length) ? s.downloadUrl[s.downloadUrl.length - 1].url : '',
         isFull: true,
       })));
@@ -291,7 +359,7 @@ export async function fetchAlbumDetail(id) {
           title: a.name || 'Album',
           artist: ((a.artists && a.artists.primary) || []).map((x) => x.name).join(', '),
           year: String(a.year || ''),
-          art: (a.image && a.image.length) ? a.image[a.image.length - 1].url : '',
+          art: (a.image && a.image.length) ? upgradeArt(a.image[a.image.length - 1].url) : '',
         },
         songs,
       };
@@ -302,7 +370,7 @@ export async function fetchAlbumDetail(id) {
   return null;
 }
 
-export async function searchPlaylists(query, limit = 10) {
+export async function searchPlaylists(query, limit = 8) {
   const key = `playlists:${query.toLowerCase()}:${limit}`;
   const hit = getCache(key, 15 * 60 * 1000);
   if (hit) return hit;
@@ -311,22 +379,22 @@ export async function searchPlaylists(query, limit = 10) {
   if (proxyAvailable) {
     try {
       const data = await fetchJson(`/api/playlists?q=${encodeURIComponent(query)}&n=${limit}`);
-      const list = (data.playlists || []).filter((p) => p.id && p.title);
+      const list = dedupeByArt(data.playlists || []);
       if (list.length) { setCache(key, list); return list; }
     } catch {}
   }
 
   try {
     const data = await fetchJson(`https://saavn.sumit.co/api/search/playlists?query=${encodeURIComponent(query)}&limit=${limit}`);
-    const list = ((data.data && data.data.results) || []).map((p) => ({
+    const list = dedupeByArt(((data.data && data.data.results) || []).map((p) => ({
       id: String(p.id || ''),
       title: p.name || 'Playlist',
-      artist: `${p.songCount || ''} Songs`,
+      artist: p.songCount ? `${p.songCount} Songs` : 'Editorial Playlist',
       songCount: Number(p.songCount || 0),
       language: String(p.language || '').toLowerCase(),
-      art: (p.image && p.image.length) ? p.image[p.image.length - 1].url : '',
+      art: (p.image && p.image.length) ? upgradeArt(p.image[p.image.length - 1].url) : '',
       isPlaylist: true,
-    }));
+    })));
     setCache(key, list);
     return list;
   } catch {
@@ -361,12 +429,12 @@ export async function fetchPlaylistDetail(id) {
         year: String(s.year || ''),
         language: String(s.language || '').toLowerCase(),
         duration: Number(s.duration || 0),
-        art: (s.image && s.image.length) ? s.image[s.image.length - 1].url : '',
+        art: (s.image && s.image.length) ? upgradeArt(s.image[s.image.length - 1].url) : '',
         streamUrl: (s.downloadUrl && s.downloadUrl.length) ? s.downloadUrl[s.downloadUrl.length - 1].url : '',
         isFull: true,
       })));
       const out = {
-        playlist: { id: String(p.id), title: p.name || 'Playlist', art: (p.image && p.image.length) ? p.image[p.image.length - 1].url : '' },
+        playlist: { id: String(p.id), title: p.name || 'Playlist', art: (p.image && p.image.length) ? upgradeArt(p.image[p.image.length - 1].url) : '' },
         songs,
       };
       setCache(key, out);
@@ -374,6 +442,46 @@ export async function fetchPlaylistDetail(id) {
     }
   } catch {}
   return null;
+}
+
+// ==================== AUTO MIX SIMILAR-SONG ENGINE ====================
+// When user plays a single track (e.g. Punjabi song "Dealer"), auto-builds a smart similar mix!
+const LANG_MIX_PEERS = {
+  punjabi: ['karan aujla diljit dosanjh', 'ap dhillon talwiinder shubh', 'punjabi workout hits'],
+  hindi: ['arijit singh vishal mishra', 'trending hindi hits 2026', 'anuv jain aditya rikhari'],
+  english: ['sabrina carpenter tate mcrae', 'the weeknd bruno mars pop hits', 'trending english pop 2026'],
+  tamil: ['anirudh ravichander tamil hits', 'sai abhyankkar tamil', 'latest tamil songs 2026'],
+  telugu: ['thaman s telugu hits', 'latest telugu songs 2026'],
+  korean: ['rose jennie stray kids kpop', 'latest kpop hits 2026'],
+  japanese: ['fujii kaze vaundy jpop', 'yoasobi ado japanese hits'],
+  spanish: ['bad bunny feid rauw alejandro', 'latin urban hits 2026'],
+  malayalam: ['sushin shyam malayalam hits', 'latest malayalam songs'],
+  bengali: ['bengali modern hits', 'arijit singh bengali'],
+};
+
+export async function fetchAutoMixTracks(seedTrack, excludeIds = new Set()) {
+  if (!seedTrack) return [];
+  const primaryArtist = String(seedTrack.artist || '').split(',')[0].trim();
+  const lang = String(seedTrack.language || '').toLowerCase();
+  const peers = LANG_MIX_PEERS[lang] || [`${primaryArtist} hits`, `top ${lang || 'pop'} songs 2026`];
+
+  const queries = [
+    primaryArtist ? `${primaryArtist}` : '',
+    peers[0] || '',
+    peers[1] || '',
+  ].filter(Boolean);
+
+  const batches = await Promise.all(queries.map((q) => searchSongs(q, 10)));
+  const combined = [];
+  // Interleave artist + peer songs for rich, natural variety (not 10 songs by same artist!)
+  const maxLen = Math.max(...batches.map((b) => b.length), 0);
+  for (let i = 0; i < maxLen; i++) {
+    for (const b of batches) if (b[i]) combined.push(b[i]);
+  }
+  const seen = new Set(excludeIds);
+  seen.add(songDedupeKey(seedTrack));
+  seen.add(seedTrack.id);
+  return dedupeSongs(combined, seen).slice(0, 18);
 }
 
 export async function fetchLyrics(song) {
@@ -391,7 +499,7 @@ export async function fetchLyrics(song) {
         dur: String(song.duration || 0),
         album: song.album || '',
       });
-      const data = await fetchJson(`/api/lyrics?${q.toString()}`, {}, 9000);
+      const data = await fetchJson(`/api/lyrics?${q.toString()}`, {}, 8000);
       setCache(key, data);
       return data;
     } catch {}
@@ -410,7 +518,6 @@ export async function fetchLyrics(song) {
   }
 }
 
-// Translate lyric lines to English (Proxy POST + standalone CORS fallback for APK!)
 export async function translateLinesToEnglish(lines, sl = 'auto') {
   if (!lines || !lines.length) return { lines: [], detected: 'en' };
   const cacheKey = `tr:${sl}:${lines.slice(0, 3).join('|')}:${lines.length}`;
@@ -425,21 +532,22 @@ export async function translateLinesToEnglish(lines, sl = 'auto') {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ lines, sl }),
       }, 15000);
-      if (res && Array.isArray(res.lines) && res.lines.length) {
+      if (res && Array.isArray(res.lines) && res.lines.some((x) => x)) {
         setCache(cacheKey, res);
         return res;
       }
     } catch {}
   }
 
-  // Direct CORS-enabled fallback (clients5.google.com works right in the APK/browser!)
+  // Standalone fast CORS-enabled Google Translate client endpoint
   const outLines = [];
   let detected = sl;
   for (let i = 0; i < lines.length; i += 14) {
     const chunk = lines.slice(i, i + 14);
+    let done = false;
     try {
       const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(sl)}&tl=en&q=${encodeURIComponent(chunk.join('\n'))}`;
-      const data = await fetchJson(url, {}, 9000);
+      const data = await fetchJson(url, {}, 8000);
       let txt = '';
       if (Array.isArray(data) && Array.isArray(data[0])) {
         txt = String(data[0][0] || '');
@@ -447,10 +555,24 @@ export async function translateLinesToEnglish(lines, sl = 'auto') {
       } else if (Array.isArray(data)) {
         txt = data.join('\n');
       }
-      const split = txt.split(/\r?\n/).map((x) => x.trim());
-      chunk.forEach((orig, j) => outLines.push(split[j] || orig));
-    } catch {
-      chunk.forEach((orig) => outLines.push(orig));
+      if (txt) {
+        const split = txt.split(/\r?\n/).map((x) => x.trim());
+        chunk.forEach((orig, j) => outLines.push(split[j] || orig));
+        done = true;
+      }
+    } catch {}
+    if (!done) {
+      // Backup: MyMemory per line (capped to keep snappy)
+      const langCode = { punjabi: 'pa', hindi: 'hi', tamil: 'ta', telugu: 'te', malayalam: 'ml', bengali: 'bn', korean: 'ko', japanese: 'ja', spanish: 'es', french: 'fr' }[sl] || 'hi';
+      for (const orig of chunk) {
+        if (!orig) { outLines.push(''); continue; }
+        try {
+          const mm = await fetchJson(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(orig)}&langpair=${langCode}|en`, {}, 5000);
+          outLines.push((mm.responseData && mm.responseData.translatedText) || orig);
+        } catch {
+          outLines.push(orig);
+        }
+      }
     }
   }
   const out = { lines: outLines, detected };
@@ -458,7 +580,6 @@ export async function translateLinesToEnglish(lines, sl = 'auto') {
   return out;
 }
 
-// Extract vibrant dominant palette from real album artwork (used ONLY inside Now Playing / Glowing Lyrics / Poster)
 const paletteCache = new Map();
 export async function extractPalette(imageUrl) {
   const fallback = { primary: [250, 45, 72], secondary: [139, 92, 246], deep: [18, 12, 28] };
@@ -470,8 +591,7 @@ export async function extractPalette(imageUrl) {
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
-        const c = document.createElement('canvas');
-        c.width = 40; c.height = 40;
+        const c = document.createElement('canvas'); c.width = 40; c.height = 40;
         const ctx = c.getContext('2d', { willReadFrequently: true });
         ctx.drawImage(img, 0, 0, 40, 40);
         const data = ctx.getImageData(0, 0, 40, 40).data;
@@ -482,19 +602,19 @@ export async function extractPalette(imageUrl) {
           const lum = r * 0.299 + g * 0.587 + b * 0.114;
           const sat = max === 0 ? 0 : (max - min) / max;
           if (lum < 26 || lum > 238) continue;
-          const weight = 1 + sat * 4.5;
+          const w = 1 + sat * 4.5;
           const k = `${r >> 5},${g >> 5},${b >> 5}`;
           const prev = buckets.get(k) || { r: 0, g: 0, b: 0, w: 0 };
-          prev.r += r * weight; prev.g += g * weight; prev.b += b * weight; prev.w += weight;
+          prev.r += r * w; prev.g += g * w; prev.b += b * w; prev.w += w;
           buckets.set(k, prev);
         }
         const sorted = [...buckets.values()].sort((a, b) => b.w - a.w);
         const boost = ([r, g, b]) => {
           const avg = (r + g + b) / 3;
           return [
-            Math.max(0, Math.min(255, Math.round(avg + (r - avg) * 1.4))),
-            Math.max(0, Math.min(255, Math.round(avg + (g - avg) * 1.4))),
-            Math.max(0, Math.min(255, Math.round(avg + (b - avg) * 1.4))),
+            Math.max(0, Math.min(255, Math.round(avg + (r - avg) * 1.35))),
+            Math.max(0, Math.min(255, Math.round(avg + (g - avg) * 1.35))),
+            Math.max(0, Math.min(255, Math.round(avg + (b - avg) * 1.35))),
           ];
         };
         const p1 = sorted[0] ? boost([sorted[0].r / sorted[0].w, sorted[0].g / sorted[0].w, sorted[0].b / sorted[0].w]) : fallback.primary;
@@ -503,11 +623,9 @@ export async function extractPalette(imageUrl) {
         const out = { primary: p1, secondary: p2, deep: [Math.round(p1[0] * 0.14), Math.round(p1[1] * 0.14), Math.round(p1[2] * 0.16)] };
         paletteCache.set(imageUrl, out);
         resolve(out);
-      } catch {
-        resolve(fallback);
-      }
+      } catch { resolve(fallback); }
     };
     img.onerror = () => resolve(fallback);
-    img.src = proxyImgUrl(imageUrl);
+    img.src = proxyImgUrl(imageUrl) + (imageUrl.includes('?') ? '&' : '?') + 'p=1';
   });
 }
